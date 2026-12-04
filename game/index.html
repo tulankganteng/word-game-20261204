@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Letterfall — Chain the Rain</title>
+<style>
+  :root {
+    --backdrop: #141821;
+    --well: #1d2331;
+    --well-line: #2b3347;
+    --panel: #232a3a;
+    --text: #eef1f5;
+    --muted: #9aa3b5;
+    --accent: #f2c94c;
+    --chain: #7ee787;
+    --danger: #e5534b;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--backdrop); color: var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+  #app { max-width: 560px; height: 100dvh; margin: 0 auto; padding: 8px 14px 10px;
+    display: flex; flex-direction: column; position: relative; }
+  h1 { margin: 2px 0 0; font-size: 26px; letter-spacing: 1px; text-align: center; }
+  h1 .drop { color: var(--accent); }
+  .tagline { text-align: center; color: var(--muted); margin: 2px 0 8px; font-size: 14px; }
+  #hud { display: flex; flex-wrap: wrap; gap: 6px 14px; justify-content: center;
+    background: var(--panel); border-radius: 10px; padding: 8px 10px; font-size: 15px; }
+  #hud b { color: var(--accent); }
+  #hud .chain-on b { color: var(--chain); }
+  /* The well is sized by the viewport height so the whole game fits on one screen:
+     its width is 70% of the height left after the HUD, word bar and buttons. */
+  #well-wrap { position: relative; width: min(100%, calc((100dvh - 280px) * 0.7));
+    aspect-ratio: 7 / 10; margin: 10px auto 0; flex: none; }
+  #well { position: absolute; inset: 0; background: var(--well);
+    border: 2px solid var(--well-line); border-bottom: 4px solid #5a3a3a; border-radius: 10px;
+    overflow: hidden;
+    background-image:
+      linear-gradient(to right, var(--well-line) 1px, transparent 1px),
+      linear-gradient(to bottom, var(--well-line) 1px, transparent 1px);
+    background-size: calc(100% / 7) 10%, calc(100% / 7) 10%; }
+  #well.flash { animation: flash 0.35s ease; }
+  @keyframes flash { 0% { box-shadow: inset 0 0 0 4px var(--danger); } 100% { box-shadow: none; } }
+  .tile { position: absolute; width: calc(100% / 7); height: 10%; padding: 3px;
+    transition: top 0.28s linear, left 0.15s ease; cursor: pointer; user-select: none; }
+  .tile-letter { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%;
+    border-radius: 8px; font-size: 26px; font-weight: 800; color: #fff;
+    text-shadow: 0 1px 2px rgba(0,0,0,0.45); box-shadow: 0 2px 0 rgba(0,0,0,0.35); }
+  .tile-value { position: absolute; right: 7px; bottom: 5px; font-size: 10px; font-weight: 700;
+    color: rgba(255,255,255,0.85); }
+  .tile-fuse { position: absolute; left: 5px; bottom: 4px; height: 4px; width: 0%;
+    background: var(--danger); border-radius: 2px; }
+  .tile.selected .tile-letter { outline: 3px solid var(--accent); outline-offset: -1px;
+    transform: translateY(-3px); }
+  .tile.floor .tile-letter { animation: pulse 0.8s ease-in-out infinite; }
+  @keyframes pulse { 0%, 100% { filter: brightness(1); } 50% { filter: brightness(1.45); } }
+  .popup { position: absolute; transform: translate(-50%, -50%); font-size: 24px; font-weight: 800;
+    color: var(--accent); text-shadow: 0 2px 4px rgba(0,0,0,0.6); pointer-events: none;
+    animation: rise 1.2s ease-out forwards; z-index: 5; white-space: nowrap; }
+  @keyframes rise { 0% { opacity: 0; margin-top: 0; } 15% { opacity: 1; } 100% { opacity: 0; margin-top: -46px; } }
+  #wordbar { margin-top: 8px; background: var(--panel); border-radius: 10px; padding: 8px 12px;
+    min-height: 48px; text-align: center; }
+  #word-letters { font-size: 26px; font-weight: 800; letter-spacing: 4px; color: var(--accent); min-height: 32px; }
+  #wordbar.empty #word-letters { font-size: 15px; font-weight: 400; letter-spacing: 0; color: var(--muted); }
+  #word-hint { font-size: 13px; color: var(--chain); min-height: 16px; }
+  #message { text-align: center; min-height: 22px; margin: 6px 0 0; font-size: 15px; }
+  #message.good { color: var(--chain); }
+  #message.bad { color: var(--danger); }
+  #controls { display: flex; gap: 8px; justify-content: center; margin-top: 6px; flex-wrap: wrap; }
+  button { font: inherit; font-size: 15px; font-weight: 700; color: var(--text);
+    background: #33405a; border: 0; border-radius: 8px; padding: 10px 16px; cursor: pointer; }
+  button:hover { background: #41506e; }
+  button.primary { background: #c9a227; color: #1a1a1a; }
+  button.primary:hover { background: #e0b93a; }
+  .overlay { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    background: rgba(12, 15, 22, 0.88); border-radius: 10px; z-index: 10; padding: 16px; }
+  .overlay.hidden { display: none; }
+  .card { background: var(--panel); border-radius: 12px; padding: 14px 16px; max-width: 440px;
+    text-align: center; }
+  .card h2 { margin: 0 0 6px; font-size: 22px; }
+  .card p { margin: 8px 0; font-size: 14px; line-height: 1.45; }
+  .card .rules { text-align: left; font-size: 13px; line-height: 1.45; color: var(--text); }
+  .card .rules b { color: var(--accent); }
+  .card .stats { font-size: 16px; line-height: 1.7; }
+  .card .stats b { color: var(--accent); }
+  #status { position: absolute; width: 1px; height: 1px; overflow: hidden;
+    clip-path: inset(50%); white-space: nowrap; }
+</style>
+</head>
+<body>
+<div id="app">
+  <h1>LETTER<span class="drop">FALL</span></h1>
+  <p class="tagline">Chain the rain — spell words out of falling letters.</p>
+  <div id="hud">
+    <span>Score <b id="hud-score">0</b></span>
+    <span>Best <b id="hud-best">0</b></span>
+    <span>Level <b id="hud-level">1</b></span>
+    <span>Lives <b id="hud-lives">♥♥♥</b></span>
+    <span>Words <b id="hud-words">0</b></span>
+    <span class="chain-cell">Chain: start with <b id="hud-chain">—</b></span>
+  </div>
+  <div id="well-wrap">
+    <div id="well" aria-label="Letterfall well: letter tiles rain down here"></div>
+  </div>
+    <div id="overlay-title" class="overlay">
+      <div class="card">
+        <h2>LETTER<span style="color:var(--accent)">FALL</span></h2>
+        <p>Letter tiles rain into the well. Spell words out of them before they hit the floor.</p>
+        <p class="rules">
+          <b>Chain them:</b> every word ends on a letter — start the next word with it
+          for <b>×2</b>. STONE → EAGLE → EARN → NEST is worth double.<br>
+          <b>Bank:</b> click tiles in order, or type, then <b>Enter</b>. 3+ letters, in
+          the dictionary. 5 letters ×1.5, 6+ ×2, then ×2 again on a chain.<br>
+          <b>Floor:</b> a tile on the floor row burns its fuse — use it in a word or lose
+          a life. You have <b>3 lives</b>. Rain speeds up every level (120 pts).
+        </p>
+        <p class="rules"><b>Controls:</b> click / type · Enter bank · Backspace undo ·
+        Esc clear · P pause · Space start</p>
+        <button id="btn-start" class="primary">▶ Start playing</button>
+      </div>
+    </div>
+    <div id="overlay-pause" class="overlay hidden">
+      <div class="card">
+        <h2>Paused</h2>
+        <p>The rain is holding. Take a breath.</p>
+        <button id="btn-resume" class="primary">▶ Resume</button>
+      </div>
+    </div>
+    <div id="overlay-over" class="overlay hidden">
+      <div class="card">
+        <h2>Game over</h2>
+        <p class="stats">
+          Score <b id="over-score">0</b><br>
+          Words banked <b id="over-words">0</b><br>
+          Longest word <b id="over-longest">—</b><br>
+          Best word <b id="over-best">—</b> (<b id="over-best-score">0</b> pts)
+        </p>
+        <button id="btn-again" class="primary">↻ Play again</button>
+      </div>
+    </div>
+  <div id="wordbar"><div id="word-letters">Type or click letters…</div><div id="word-hint"></div></div>
+  <p id="message" class="message"></p>
+  <div id="controls">
+    <button id="btn-bank" class="primary">↵ Bank word</button>
+    <button id="btn-clear">✕ Clear</button>
+    <button id="btn-pause">⏸ Pause</button>
+    <button id="btn-sound">🔊 Sound on</button>
+  </div>
+</div>
+<p id="status" role="status" aria-live="polite"></p>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
